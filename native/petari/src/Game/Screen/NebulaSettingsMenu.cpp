@@ -54,6 +54,7 @@
 #include "Game/Render/RenderTexture.hpp"
 #include "Game/Render/TypedDraw.hpp"
 #include <nebula_cooked_texture.h>
+#include <nebula_settings_inspector.h>
 
 using namespace NebulaUi;
 
@@ -67,6 +68,11 @@ namespace {
     using NebulaSettingsLayout::cMargin;
     using NebulaSettingsLayout::cRowGap;
     using NebulaSettingsLayout::cTabHeight;
+    const f32 cInspectorMinAspect = 1.42f;  // wide enough for list + description pane
+    const f32 cInspectorWidthFrac = 0.38f;
+    const f32 cInspectorGap = 12.0f;
+    const f32 cInspectorTitleSize = 14.5f;
+    const f32 cInspectorBodySize = 13.0f;
     const f32 cMaxWidth = 900.0f;  // a wide screen keeps a window that reads as one
     const f32 cMinWindowWidth = 480.0f;  // the tabs and the footer keep their shape down to this
     const f32 cReadableTextDp = 14.0f;  // a row's text on the screen, at the least, unless the player chooses otherwise
@@ -412,6 +418,7 @@ namespace {
     // The ABOUT window's pictures: the largest side every renderer takes (Vulkan's least maxImageDimension2D; Direct3D
     // and Metal take more). A larger picture is shown scaled down to it, and the log says so (P-211).
     const u32 cModPictureSideMost = 4096;
+    const u32 cInspectorPictureSideMost = 512;
     // The benchmark's two questions: a wider window than the others, as tall as their text.
     const f32 cLongQuestionWidth = 580.0f;
     // The benchmark's results window: its title and the page's number over the page's table and, on the summary, the
@@ -1679,6 +1686,10 @@ private:
     void setQuestion(s32 question);
     void placeJoyCon(f32 top);
     void takeModPicture(const NebulaSettingsView& rView);
+    bool inspectorBrowsingStatus(const NebulaSettingsView& rView);
+    void fillInspectorTexts(const NebulaSettingsView& rView);
+    void placeInspector(const NebulaSettingsView& rView);
+    Picture* readyInspectorPicture(bool shown);
     void placeModPicture(bool shown, f32 width, f32 top, f32 bottom);
     void paintJoyCon(u32 budgetMicros, f32* pPixelsX, f32* pPixelsY) const;
     void inkTexts();
@@ -1762,6 +1773,26 @@ private:
     s32 mTabsMade;
     Pane* mList;
     Window* mHighlight;
+    Window* mInspectorPane;
+    TextBox* mInspectorTitle;
+    TextBox* mInspectorBody;
+    MR::Text16 mInspectorTitleText;
+    MR::Text16 mInspectorBodyText;
+    Picture* mInspectorPicture;
+    Ui::TexMap mInspectorPictureMap;
+    u8* mInspectorPictureRecord;
+    u32 mInspectorPictureRoom;
+    const u8* mInspectorPictureFrom;
+    u32 mInspectorPictureSrcWidth;
+    u32 mInspectorPictureSrcHeight;
+    u32 mInspectorPictureWidth;
+    u32 mInspectorPictureHeight;
+    bool mInspectorPictureReady;
+    bool mInspectorPictureNew;
+    bool mInspectorActive;
+    f32 mListRight;
+    f32 mInspectorLeft;
+    f32 mInspectorRight;
     MR::GrowBuffer< Row > mRows;  // one per row of the page, made as the pages need them
     s32 mRowsMade;
     MR::GrowBuffer< RowChip > mRowChips;  // the rows' buttons, made as the rows in sight need them
@@ -2073,7 +2104,11 @@ namespace {
 
 NebulaSettingsScreen::NebulaSettingsScreen()
     : LayoutActor("NebulaSettingsMenu", true), mBuilt(false), mRoot(nullptr), mDim(nullptr), mMenu(nullptr), mPage(nullptr), mShadow(nullptr),
-      mPanel(nullptr), mTitle(nullptr), mCrumb(nullptr), mList(nullptr), mHighlight(nullptr), mStatus(nullptr),
+      mPanel(nullptr), mTitle(nullptr), mCrumb(nullptr), mList(nullptr), mHighlight(nullptr), mInspectorPane(nullptr),
+      mInspectorTitle(nullptr), mInspectorBody(nullptr), mInspectorPicture(nullptr), mInspectorPictureRecord(nullptr),
+      mInspectorPictureRoom(0), mInspectorPictureFrom(nullptr), mInspectorPictureSrcWidth(0), mInspectorPictureSrcHeight(0),
+      mInspectorPictureWidth(0), mInspectorPictureHeight(0), mInspectorPictureReady(false), mInspectorPictureNew(false),
+      mInspectorActive(false), mListRight(0.0f), mInspectorLeft(0.0f), mInspectorRight(0.0f), mStatus(nullptr),
       mQuestion(nullptr), mQuestionDim(nullptr), mQuestionShadow(nullptr), mQuestionPanel(nullptr),
       mQuestionText(nullptr), mProgressTrack(nullptr), mProgressFill(nullptr), mChoiceCount(0), mJoyCon(nullptr), mJoyConPaired(false), mJoyConBits(0), mQuestionInk(0.0f), mModPicture(nullptr), mModPictureRecord(nullptr), mModPictureRoom(0), mModPictureFrom(nullptr), mModPictureWidth(0), mModPictureHeight(0), mModPictureReady(false), mModPictureNew(false), mOpen(0.0f), mClosing(false), mFading(false), mQuestionShown(-1), mHome(false), mHomeView(-1),
       mFocusButton(nullptr), mFrame(0), mScroll(0.0f),
@@ -2469,6 +2504,25 @@ bool NebulaSettingsScreen::build() {
         return false;
     }
     paint(mHighlight, cHighlightFill, ink().mHighlightRing);
+    mInspectorPane = makeWindow(mKits, mPage, "NsInspector");
+    if (mInspectorPane == nullptr) {
+        return false;
+    }
+    paint(mInspectorPane, 0xFFFFFF40, cRule);
+    mInspectorPicture = makePicture(mPage, "NsInsPic", &mInspectorPictureMap);
+    mInspectorTitle = makeText(mKits, mPage, "NsInsTitle", 96);
+    mInspectorBody = makeText(mKits, mPage, "NsInsBody", 512);
+    if (mInspectorPicture == nullptr || mInspectorTitle == nullptr || mInspectorBody == nullptr) {
+        return false;
+    }
+    setInfluencedAlphaRecursive(mInspectorPicture, 0);
+    mInspectorPicture->mBasePosition = 4;
+    setTextStyle(mInspectorTitle, cInspectorTitleSize, ink().mText, ink().mText, 3);
+    setTextStyle(mInspectorBody, cInspectorBodySize, ink().mSubText, ink().mSubText, 3);
+    mInspectorPane->SetVisible(false);
+    mInspectorPicture->SetVisible(false);
+    mInspectorTitle->SetVisible(false);
+    mInspectorBody->SetVisible(false);
     while (mRowsMade < cRowsFirst) {
         if (!addRow()) {
             return false;
@@ -2667,6 +2721,8 @@ void NebulaSettingsScreen::inkTexts() {
     paint(mBar.mThumb, k.mThumb, k.mThumb);
     paint(mModBars[0].mThumb, k.mThumb, k.mThumb);
     paint(mModBars[1].mThumb, k.mThumb, k.mThumb);
+    setTextColor(mInspectorTitle, k.mText, k.mText);
+    setTextColor(mInspectorBody, k.mSubText, k.mSubText);
     setTextColor(mStatus, k.mSubText, k.mSubText);
     for (s32 i = 0; i < cHintsMax; i++) {
         setTextColor(mHints[i].mWord, k.mSubText, k.mSubText);
@@ -2810,6 +2866,20 @@ void NebulaSettingsScreen::arrange(bool narrowest) {
     const f32 top = mPanelHeight * 0.5f - NebulaSettingsLayout::cPadY;
     mLeft = -mPanelWidth * 0.5f + NebulaSettingsLayout::cPadX;
     mRight = mPanelWidth * 0.5f - NebulaSettingsLayout::cPadX;
+    const f32 contentWidth = mRight - mLeft;
+    mInspectorActive = !narrowest && mPanelWidth / mPanelHeight >= cInspectorMinAspect && contentWidth >= 420.0f;
+    if (mInspectorActive) {
+        const f32 inspectorW = contentWidth * cInspectorWidthFrac;
+        mInspectorRight = mRight;
+        mInspectorLeft = mRight - inspectorW;
+        mListRight = mInspectorLeft - cInspectorGap;
+        mValueRight = mListRight - 12.0f;
+    } else {
+        mListRight = mRight;
+        mInspectorLeft = mRight;
+        mInspectorRight = mRight;
+        mValueRight = mRight - 16.0f;
+    }
     mTitleY = top - cTitleSize * 0.5f;
     mTabY = top - (titled ? titleRoom : 0.0f) - cTabHeight * 0.5f;
     mListTop = mTabY - cTabHeight * 0.5f - NebulaSettingsLayout::cTabFoot;
@@ -2822,7 +2892,6 @@ void NebulaSettingsScreen::arrange(bool narrowest) {
     mRowHeight = NebulaSettingsLayout::rows(room, NebulaSettingsLayout::leastRow(mTouchRows, dpUnit, room)).mHeight;
     mRowButton = NebulaSettingsLayout::rowButton(mRowHeight, cRowButtonLeast, cRowButtonMost);
     mKnob = NebulaSettingsLayout::rowButton(mRowHeight, cRowButtonLeast, cKnobSize);
-    mValueRight = mRight - 16.0f;
 
     mDim->mSize = Ui::Size(mWidth * 1.5f, mHeight * 1.5f);
     mPanel->mSize = Ui::Size(mPanelWidth, mPanelHeight);
@@ -3027,10 +3096,15 @@ __attribute__((noinline)) void NebulaSettingsScreen::fillTexts(const NebulaSetti
     }
 
     const s32 hint = firstHint(rView);
-    if (pShown != nullptr && pShown->status == rView.status && pShown->status_number == rView.status_number && pShown->help_as_is == rView.help_as_is &&
+    const bool chromeSame =
+        pShown != nullptr && pShown->status == rView.status && pShown->status_number == rView.status_number &&
+        pShown->help_as_is == rView.help_as_is && pShown->selected == rView.selected &&
         MR::isEqualString(pShown->help, rView.help) && MR::isEqualString(pShown->status_text, rView.status_text) &&
-        MR::isEqualString(pShown->long_text, rView.long_text) && pShown->page == rView.page && pShown->input == rView.input && firstHint(*pShown) == hint &&
-        isSameChrome(*pShown, rView)) {
+        MR::isEqualString(pShown->long_text, rView.long_text) && pShown->page == rView.page && pShown->input == rView.input &&
+        firstHint(*pShown) == hint && isSameChrome(*pShown, rView);
+    const bool inspectorMissing = mInspectorActive && inspectorBrowsingStatus(rView) && mInspectorTitleText.c_str()[0] == 0 &&
+                                  mInspectorBodyText.c_str()[0] == 0;
+    if (chromeSame && !inspectorMissing) {
         return;
     }
 
@@ -3092,6 +3166,16 @@ __attribute__((noinline)) void NebulaSettingsScreen::fillTexts(const NebulaSetti
         fromUtf8(mStatusText, 0, pStatusText);  // already in the played language (a mod's refusal)
     } else {
         translateLine(mStatusText, pStatusText, false);
+    }
+    if (mInspectorActive && inspectorBrowsingStatus(rView)) {
+        fillInspectorTexts(rView);
+        if (rView.status == NEBULA_SETTINGS_STATUS_HELP) {
+            mStatusText.room(1)[0] = 0;
+            statusColor = ink().mSubText;
+        }
+    } else {
+        mInspectorTitleText.room(1)[0] = 0;
+        mInspectorBodyText.room(1)[0] = 0;
     }
     setTextColor(mStatus, statusColor, statusColor);
     setLine(mStatus, mStatusLine, mStatusText.c_str());
@@ -4896,7 +4980,7 @@ void NebulaSettingsScreen::readPointer(const NebulaSettingsView& rView) {
         }
         if (hasModLists(rView)) {
             readModsPointer(rView, x, y, wheel);
-        } else if (x >= mLeft && x <= mRight && y <= mListTop && y >= mListBottom && !mScrollDrag && mSwipeFrames == 0) {
+        } else if (x >= mLeft && x <= mListRight && y <= mListTop && y >= mListBottom && !mScrollDrag && mSwipeFrames == 0) {
             const s32 row = static_cast< s32 >((mListTop - y + mScroll) / mRowHeight);
             const NebulaSettingsRow* pData = row >= 0 ? rowAt(rView, static_cast< u32 >(row)) : nullptr;
             if (pData != nullptr && (pData->flags & NEBULA_SETTINGS_ROW_HEADING) == 0) {
@@ -5034,7 +5118,7 @@ void NebulaSettingsScreen::readPointer(const NebulaSettingsView& rView) {
             page += mHoverTabMore;
         }
         NebulaHost::settingsInput(NEBULA_SETTINGS_SELECT_PAGE, page);
-    } else if (mPressed && !hasModLists(rView) && mQuestionShown < 0 && x >= mLeft && x <= mRight && y <= mListTop &&
+    } else if (mPressed && !hasModLists(rView) && mQuestionShown < 0 && x >= mLeft && x <= mListRight && y <= mListTop &&
                y >= mListBottom) {
         mPressing = true;
         mPressRow = mHoverRow;
@@ -5927,7 +6011,7 @@ void NebulaSettingsScreen::placeRowButtons(const NebulaSettingsView& rView) {
                 rPooled.mChip.mRoot->mpMove = &mKnobMove;
             }
         }
-        f32 x = mRight - cRowCardInset;
+        f32 x = mListRight - cRowCardInset;
         for (s32 b = rRow.mButtonCount - 1; b >= 0; b--) {
             RowChip* pButton = useRowChip(i, b, rRow.mButtonsVersion, rRow.mButtons[b].mWord.mItems);
             if (pButton == nullptr) {
@@ -6017,10 +6101,10 @@ void NebulaSettingsScreen::placeRows(const NebulaSettingsView& rView) {
         if (heading) {
             // A line wider than the page (a screen's sentence, a long name) on two lines, never past its right edge
             // (MODQA-069); its rule after it where room is left.
-            const f32 room = mRight - labelX - 4.0f;
+            const f32 room = mListRight - labelX - 4.0f;
             placeLine(rRow.mLabel, rRow.mLabelLine, labelX, -2.0f, room, high);
             const f32 start = labelX + rRow.mLabelLine.mWidth + 10.0f;
-            shape(rRow.mRule, (start + mRight) * 0.5f, -2.0f, mRight > start ? mRight - start : 0.0f, 2.0f, 1.0f);
+            shape(rRow.mRule, (start + mListRight) * 0.5f, -2.0f, mListRight > start ? mListRight - start : 0.0f, 2.0f, 1.0f);
             continue;
         }
         // The row as a button: the selected one (the keys' or under the pointer) white and ringed in the game's blue; a
@@ -6030,11 +6114,11 @@ void NebulaSettingsScreen::placeRows(const NebulaSettingsView& rView) {
         // The others' ring in their fill: their whole box shows (the ring's colour is near the window's).
         const u32 fill = selected ? cHighlightFill : fixed ? cFrameFixed : cFrameFill;
         paint(rRow.mFrame, fill, selected ? ink().mHighlightRing : fill);
-        shape(rRow.mFrame, (mLeft + mRight) * 0.5f, 0.0f, mRight - mLeft, mRowHeight - cRowGap, cRowCardRadius);
+        shape(rRow.mFrame, (mLeft + mListRight) * 0.5f, 0.0f, mListRight - mLeft, mRowHeight - cRowGap, cRowCardRadius);
         // A setting's arrows around its value, or its slider with its value after it, at the row's end in the same
         // place on every row; the label in the room left.
-        const f32 end = mRight - cRowCardInset;
-        const f32 box = clamp((mRight - mLeft) * 0.3f, cValueMin, cValueMax);
+        const f32 end = mListRight - cRowCardInset;
+        const f32 box = clamp((mListRight - mLeft) * 0.3f, cValueMin, cValueMax);
         const f32 start = end - cArrowWidth * 2.0f - cRowButtonGap * 2.0f - box;
         f32 labelRoom = 4000.0f;  // a row's own value or buttons leave it whole
         if (hasArrows(rData)) {
@@ -6073,7 +6157,7 @@ void NebulaSettingsScreen::placeRows(const NebulaSettingsView& rView) {
             for (s32 b = 0; b < rRow.mButtonCount; b++) {
                 span = NebulaRowButtons::more(span, rRow.mButtons[b].mWordWidth);
             }
-            labelRoom = NebulaRowButtons::labelRoom(labelX, mRight - cRowCardInset, span, labelRoom);
+            labelRoom = NebulaRowButtons::labelRoom(labelX, mListRight - cRowCardInset, span, labelRoom);
         }
         placeLine(rRow.mLabel, rRow.mLabelLine, labelX, cTextAxis, labelRoom, high);
         shape(rRow.mMark, mLeft + 8.0f, 0.0f, cMarkWidth, mRowHeight - 14.0f, cMarkWidth * 0.5f);
@@ -6211,6 +6295,7 @@ void NebulaSettingsScreen::place(const NebulaSettingsView& rView) {
     } else {
         placeRows(rView);
     }
+    placeInspector(rView);
 
     // Under the list its line, the window's width and two lines at most; under that the hints on the left, and Apply and
     // Back for the pointer on the right.
@@ -6239,6 +6324,8 @@ void NebulaSettingsScreen::place(const NebulaSettingsView& rView) {
         x -= buttonWidths[i] + cButtonGap;
     }
     placeLine(mStatus, mStatusLine, mLeft + 2.0f, mStatusY, mRight - mLeft - 4.0f, NebulaSettingsLayout::cStatusHeight);
+    const bool footerDescription = !(mInspectorActive && rView.status == NEBULA_SETTINGS_STATUS_HELP);
+    mStatus->SetVisible(footerDescription && mStatusText.c_str()[0] != 0);
     // The hints in the order they matter; one the room does not hold whole is left out, and those after it. A hint with
     // neither key nor word (none for the row, or touch) takes no room.
     const f32 hintsEnd = mRight - buttonsWidth - 14.0f;
@@ -6365,9 +6452,139 @@ void NebulaSettingsScreen::place(const NebulaSettingsView& rView) {
     }
 }
 
+bool NebulaSettingsScreen::inspectorBrowsingStatus(const NebulaSettingsView& rView) {
+    return nebula_settings_status_shows_inspector(rView.status) != 0;
+}
+
+void NebulaSettingsScreen::fillInspectorTexts(const NebulaSettingsView& rView) {
+    mInspectorTitleText.room(1)[0] = 0;
+    mInspectorBodyText.room(1)[0] = 0;
+    if (!inspectorBrowsingStatus(rView)) {
+        return;
+    }
+    const char* pHelp = rView.help;
+    const NebulaSettingsRow* pSel = rowAt(rView, rView.selected);
+    if (pSel != nullptr && (pSel->flags & NEBULA_SETTINGS_ROW_HEADING) == 0 && pSel->label[0] != '\0') {
+        translateLine(mInspectorTitleText, pSel->label, (pSel->flags & NEBULA_SETTINGS_ROW_LABEL_NAME) != 0);
+    }
+    if (pHelp != nullptr && pHelp[0] != '\0') {
+        if (rView.help_as_is != 0) {
+            fromUtf8(mInspectorBodyText, 0, pHelp);
+        } else {
+            translateLine(mInspectorBodyText, pHelp, false);
+        }
+    }
+}
+
+// The description pane on wide screens: the focused setting's name and wrapped help (the footer keeps only hints).
+void NebulaSettingsScreen::placeInspector(const NebulaSettingsView& rView) {
+    const bool show = mInspectorActive && inspectorBrowsingStatus(rView) && !hasModLists(rView) && mQuestionShown < 0;
+    mInspectorPane->SetVisible(show);
+    mInspectorTitle->SetVisible(show);
+    mInspectorBody->SetVisible(show);
+    if (!show) {
+        if (mInspectorPicture != nullptr) {
+            mInspectorPicture->SetVisible(false);
+        }
+        return;
+    }
+    fillInspectorTexts(rView);
+    const f32 paneW = mInspectorRight - mInspectorLeft;
+    const f32 paneH = mListTop - mListBottom;
+    const f32 paneY = (mListTop + mListBottom) * 0.5f;
+    shape(mInspectorPane, (mInspectorLeft + mInspectorRight) * 0.5f, paneY, paneW, paneH, 10.0f);
+    const f32 inset = 10.0f;
+    const f32 textW = paneW - inset * 2.0f;
+    f32 titleW = 0.0f;
+    f32 titleH = 0.0f;
+    setText(mInspectorTitle, mInspectorTitleText.c_str());
+    measure(mInspectorTitle, textW, &titleW, &titleH);
+    mInspectorTitle->mScale = Vec2f(squeezeOf(titleW, textW), 1.0f);
+    const f32 top = mListTop - inset - titleH * 0.5f;
+    mInspectorTitle->mTranslate = Vec3f(mInspectorLeft + inset, textCentre(top, cInspectorTitleSize), 0.0f);
+    f32 bodyW = 0.0f;
+    f32 bodyH = 0.0f;
+    const f32 bodyTop = top - titleH * 0.5f - 8.0f;
+    const f32 bodyRoom = bodyTop - (mListBottom + inset);
+    f32 bodyBottom = bodyTop;
+    if (bodyRoom > cInspectorBodySize && mInspectorBodyText.c_str()[0] != 0) {
+        breakLines(mInspectorBody, mInspectorBodyText.c_str(), textW, &bodyW, &bodyH);
+        bodyH = bodyH > bodyRoom ? bodyRoom : bodyH;
+        bodyBottom = bodyTop - bodyH;
+        mInspectorBody->mTranslate =
+            Vec3f(mInspectorLeft + inset, textCentre(bodyTop - bodyH * 0.5f, cInspectorBodySize), 0.0f);
+    } else {
+        setText(mInspectorBody, u"");
+        mInspectorBody->mTranslate = Vec3f(mInspectorLeft + inset, textCentre(bodyTop, cInspectorBodySize), 0.0f);
+    }
+    if (Picture* pPic = readyInspectorPicture(show && mInspectorPictureReady)) {
+        const f32 picTop = bodyBottom - 8.0f;
+        const f32 picBottom = mListBottom + inset;
+        const f32 picRoom = picTop - picBottom;
+        if (picRoom > 12.0f && textW > 12.0f) {
+            const f32 w = static_cast< f32 >(mInspectorPictureWidth);
+            const f32 h = static_cast< f32 >(mInspectorPictureHeight);
+            f32 scale = textW / w < picRoom / h ? textW / w : picRoom / h;
+            pPic->mSize = Ui::Size(w * scale, h * scale);
+            const f32 picCentreX = (mInspectorLeft + mInspectorRight) * 0.5f;
+            pPic->mTranslate = Vec3f(picCentreX, (picTop + picBottom) * 0.5f, 0.0f);
+        } else {
+            pPic->SetVisible(false);
+        }
+    }
+}
+
 // The ABOUT window's picture from the host's view, copied into the game's own texture when it
 // is another one; none on another screen. Read while the host's pointer is good (the view of this step).
 void NebulaSettingsScreen::takeModPicture(const NebulaSettingsView& rView) {
+    const bool inspector = rView.open && mInspectorActive && nebula_settings_status_shows_inspector(rView.status) != 0;
+    const u8* const pInspectorFrom = inspector ? rView.picture : nullptr;
+    const u32 inspectorWidth = pInspectorFrom != nullptr ? rView.picture_width : 0;
+    const u32 inspectorHeight = pInspectorFrom != nullptr ? rView.picture_height : 0;
+    if (pInspectorFrom != mInspectorPictureFrom || inspectorWidth != mInspectorPictureSrcWidth ||
+        inspectorHeight != mInspectorPictureSrcHeight) {
+        mInspectorPictureFrom = pInspectorFrom;
+        mInspectorPictureSrcWidth = inspectorWidth;
+        mInspectorPictureSrcHeight = inspectorHeight;
+        mInspectorPictureReady = false;
+        if (pInspectorFrom != nullptr && inspectorWidth != 0 && inspectorHeight != 0) {
+            const u32 factor = ScreenCounts::shrinkFactor(inspectorWidth, inspectorHeight, cInspectorPictureSideMost);
+            const u32 w = ScreenCounts::shrunkSide(inspectorWidth, factor);
+            const u32 h = ScreenCounts::shrunkSide(inspectorHeight, factor);
+            const u32 room = NEBULA_TEXTURE_HEADER + w * h * 4;
+            if (mInspectorPictureRecord == nullptr || room > mInspectorPictureRoom) {
+                if (mInspectorPictureRecord != nullptr) {
+                    RenderTexture::forget(reinterpret_cast< uintptr_t >(mInspectorPictureRecord),
+                                          reinterpret_cast< uintptr_t >(mInspectorPictureRecord) + mInspectorPictureRoom);
+                    NebulaArena::free(mInspectorPictureRecord, NebulaArena::root());
+                }
+                mInspectorPictureRecord = static_cast< u8* >(NebulaArena::alloc(room, 16, NebulaArena::root()));
+                mInspectorPictureRoom = mInspectorPictureRecord != nullptr ? room : 0;
+            }
+            if (mInspectorPictureRecord != nullptr) {
+                nebula_texture_init(mInspectorPictureRecord, w, h, 1, NEBULA_TEXTURE_RGBA8, 0);
+                u8* const pTo = mInspectorPictureRecord + NEBULA_TEXTURE_HEADER;
+                if (factor == 1) {
+                    memcpy(pTo, pInspectorFrom, static_cast< size_t >(inspectorWidth) * inspectorHeight * 4);
+                } else {
+                    ScreenCounts::shrinkPicture(pInspectorFrom, inspectorWidth, inspectorHeight, factor, pTo);
+                }
+                mInspectorPictureWidth = w;
+                mInspectorPictureHeight = h;
+                RenderTexture::rewritten(mInspectorPictureRecord, room);
+                mInspectorPictureMap.SetImage(mInspectorPictureRecord);
+                mInspectorPictureMap.SetSize(static_cast< u16 >(w), static_cast< u16 >(h));
+                mInspectorPictureMap.SetTexelFormat(Ui::TexMap::TEXEL_RGBA8);
+                mInspectorPictureMap.SetWrapMode(NEBULA_WRAP_CLAMP, NEBULA_WRAP_CLAMP);
+                mInspectorPictureMap.SetMipMap(false);
+                mInspectorPictureMap.SetFilter(NEBULA_FILTER_LINEAR, NEBULA_FILTER_LINEAR);
+                mInspectorPictureMap.SetLOD(0.0f, 0.0f);
+                mInspectorPictureReady = true;
+                mInspectorPictureNew = true;
+            }
+        }
+    }
+
     const bool about = rView.open && rView.status == NEBULA_SETTINGS_STATUS_MOD_ABOUT;
     const u8* const pFrom = about ? rView.picture : nullptr;
     const u32 width = pFrom != nullptr ? rView.picture_width : 0;
@@ -6439,6 +6656,22 @@ void NebulaSettingsScreen::placeModPicture(bool shown, f32 width, f32 top, f32 b
     }
     mModPicture->mSize = Ui::Size(w * scale, h * scale);
     mModPicture->mTranslate = Vec3f(0.0f, (top + bottom) * 0.5f, 0.0f);
+}
+
+Picture* NebulaSettingsScreen::readyInspectorPicture(bool shown) {
+    shown = shown && mInspectorPictureReady;
+    if (mInspectorPicture == nullptr) {
+        return nullptr;
+    }
+    mInspectorPicture->SetVisible(shown);
+    if (!shown) {
+        return nullptr;
+    }
+    if (mInspectorPictureNew) {
+        mInspectorPicture->GetMaterial()->SetTexture(0, mInspectorPictureMap);
+        mInspectorPictureNew = false;
+    }
+    return mInspectorPicture;
 }
 
 // The picture's pane, made when it is first shown, showing the picture last copied; null when it is not shown.
@@ -6831,7 +7064,8 @@ void NebulaSettingsScreen::drawMenu() const {
     draw();
     mList->SetVisible(true);
     if (!mHome && mPage->IsVisible()) {
-        drawClipped(mList, getLayoutManager()->mDrawInfo, mLeft - 4.0f, mRight + 18.0f, mClipTop, mClipBottom);
+        const f32 listClipRight = mInspectorActive ? mListRight + 10.0f : mRight + 18.0f;
+        drawClipped(mList, getLayoutManager()->mDrawInfo, mLeft - 4.0f, listClipRight, mClipTop, mClipBottom);
     }
     if (asking) {
         mQuestion->SetVisible(true);
