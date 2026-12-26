@@ -1,4 +1,5 @@
-// Shared inspector-browsing predicate: same rules on host and game (nebula_settings_inspector.h).
+// Shared inspector-browsing predicate: same rules on host, runtime, and the in-game Settings menu
+// (native/petari/src/Game/Screen/NebulaSettingsMenu.cpp via inspectorBrowsingStatus).
 #include <nebula_settings_inspector.h>
 
 #include <cstdio>

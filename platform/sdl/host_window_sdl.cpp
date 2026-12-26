@@ -2155,6 +2155,10 @@ void pump_events(int timeout_ms) noexcept {
     }
     // Pad 0 of the connected ones drives the menu as a controller does on Windows.
     {
+        static bool s_menu_overlay_prior = false;
+        const bool menu_overlay_visible = galaxy::render::native_settings_overlay_visible() ||
+                                            galaxy::render::home_menu_visible() ||
+                                            galaxy::ui::launcher_visible() || galaxy::bench::running();
         const InputState state = input_state();
         for (const galaxy::input::PadSample& sample : state.pads) {
             if (!sample.connected) {
@@ -2162,10 +2166,12 @@ void pump_events(int timeout_ms) noexcept {
             }
             // The unified buttons are the menu's, by their labels (Nintendo's A is the right face button), as on Windows.
             const std::uint16_t buttons = galaxy::input::settings_pad_buttons(sample.scheme, sample.buttons);
+            if (menu_overlay_visible && !s_menu_overlay_prior) {
+                galaxy::input::native_settings_pad_hide_held(g_menu_pad, buttons, sample.axes[0], sample.axes[1],
+                                                             sample.axes[3]);
+            }
             const galaxy::input::NativeSettingsPadStep step = galaxy::input::native_settings_pad_step(
-                g_menu_pad, buttons, sample.axes[0], sample.axes[1],
-                galaxy::render::native_settings_overlay_visible() || galaxy::render::home_menu_visible() ||
-                    galaxy::ui::launcher_visible() || galaxy::bench::running(),
+                g_menu_pad, buttons, sample.axes[0], sample.axes[1], menu_overlay_visible,
                 galaxy::steady_ms(), galaxy::render::native_menu_unified_pointer_active());
             for (std::size_t i = 0; i < step.key_count; ++i) {
                 (void)galaxy::render::native_settings_pad_key(
@@ -2173,6 +2179,7 @@ void pump_events(int timeout_ms) noexcept {
             }
             break;
         }
+        s_menu_overlay_prior = menu_overlay_visible;
     }
     {
         // A tenth of the window's height is a wheel notch. The game's list scrolls it itself and takes no key from it.

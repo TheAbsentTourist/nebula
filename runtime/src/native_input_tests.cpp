@@ -116,6 +116,15 @@ bool settings_pad_toggles_navigates_and_hides_buttons() {
     return ok;
 }
 
+bool settings_pad_hide_held_on_overlay_open() {
+    namespace pad = galaxy::input::settings_pad;
+    galaxy::input::NativeSettingsPadState state{};
+    state.previous = 0u;
+    galaxy::input::native_settings_pad_hide_held(state, pad::kStart, 0.0f, 0.0f, 0.0f);
+    const auto step = galaxy::input::native_settings_pad_step(state, pad::kStart, 0.0f, 0.0f, true, 100u);
+    return expect(step.key_count == 0u && state.menu_acted, "held Menu on game-open overlay does not close immediately");
+}
+
 bool settings_pad_unified_pointer_routing() {
     namespace pad = galaxy::input::settings_pad;
     using galaxy::input::NativeSettingsOverlayMotion;
@@ -563,6 +572,7 @@ int main(int argc, char** argv) {
     const bool base_only = argc > 1 && std::string_view(argv[1]) == "--base";
     if (!base_only) {
         ok &= settings_pad_toggles_navigates_and_hides_buttons();
+        ok &= settings_pad_hide_held_on_overlay_open();
         ok &= settings_pad_unified_pointer_routing();
     }
     ok &= normalizes_xinput_axes();

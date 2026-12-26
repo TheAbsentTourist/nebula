@@ -72,6 +72,10 @@
 #include <utility>
 #include <vector>
 
+namespace galaxy::input {
+NativeSettingsPadState g_native_settings_pad_state{};
+}
+
 namespace galaxy::host {
 using namespace controls;
 
@@ -668,10 +672,10 @@ bool route_native_settings_pad(std::uint16_t& buttons, float stick_x, float stic
     if (visible == nullptr || g_native_settings_key_sink.load(std::memory_order_acquire) == nullptr) {
         return false;
     }
-    static galaxy::input::NativeSettingsPadState s_state{};
+    galaxy::input::NativeSettingsPadState& state = galaxy::input::g_native_settings_pad_state;
     const bool unified_pointer = galaxy::render::native_menu_unified_pointer_active();
     const galaxy::input::NativeSettingsPadStep step = galaxy::input::native_settings_pad_step(
-        s_state, buttons, stick_x, stick_y, visible(), GetTickCount64(), unified_pointer, keep_gameplay_motion,
+        state, buttons, stick_x, stick_y, visible(), GetTickCount64(), unified_pointer, keep_gameplay_motion,
         right_y);
     for (std::size_t i = 0; i < step.key_count; ++i) {
         const std::uintptr_t key =
@@ -863,6 +867,7 @@ std::span<const galaxy::input::MenuPad> menu_pads_of(std::span<const LivePad> pa
 
 bool route_native_settings_pads(std::span<LivePad> pads, bool capture_finished) {
     static std::uint64_t s_right_stick_scroll_ms = 0u;
+    static bool s_overlay_visible_prior = false;
     // A capture's press stays away from the overlay's navigation until it is released, and while capturing the pads reach
     // neither overlay nor game.
     const bool waiting = capture_finished || g_binding_capture_armed.load(std::memory_order_acquire) != 0u;
@@ -875,10 +880,17 @@ bool route_native_settings_pads(std::span<LivePad> pads, bool capture_finished) 
         return true;
     }
     if (!all.connected) {
+        s_overlay_visible_prior = galaxy::render::native_settings_overlay_visible();
         return false;
     }
+    const bool overlay_visible = galaxy::render::native_settings_overlay_visible();
+    if (overlay_visible && !s_overlay_visible_prior) {
+        galaxy::input::native_settings_pad_hide_held(galaxy::input::g_native_settings_pad_state, all.buttons, all.stick_x,
+                                                     all.stick_y, all.right_y);
+    }
+    s_overlay_visible_prior = overlay_visible;
     const bool unified_pointer = galaxy::render::native_menu_unified_pointer_active();
-    if (galaxy::render::native_settings_overlay_visible() && !capture_finished &&
+    if (overlay_visible && !capture_finished &&
         g_binding_capture_armed.load(std::memory_order_acquire) == 0u) {
         const float wheel = galaxy::ui::settings_pad_scroll::right_stick_wheel_delta(
             all.right_y, galaxy::steady_ms(), s_right_stick_scroll_ms);
@@ -1535,3 +1547,11 @@ bool present_gyro(float& x, float& y) noexcept {
 }
 
 }  // namespace galaxy::host
+
+namespace galaxy::render {
+
+void native_settings_pad_hide_held_buttons(const std::uint16_t buttons) noexcept {
+    galaxy::input::native_settings_pad_hide_held(galaxy::input::g_native_settings_pad_state, buttons);
+}
+
+}  // namespace galaxy::render

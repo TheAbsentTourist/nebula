@@ -74,6 +74,44 @@ struct NativeSettingsPadState {
     bool menu_acted{};                // Menu, still held, has been given to the open menu
 };
 
+// Pad word for edge detection: physical buttons plus stick-derived directions (not kRows* in buttons).
+[[nodiscard]] inline std::uint16_t native_settings_pad_held_mask(std::uint16_t buttons, float stick_x, float stick_y,
+                                                                 float right_stick_y) noexcept {
+    using namespace settings_pad;
+    std::uint16_t held = static_cast<std::uint16_t>(buttons & ~(kRowsBack | kRowsOn));
+    if (right_stick_y >= kStickPress) {
+        held = static_cast<std::uint16_t>(held | kRowsBack);
+    }
+    if (right_stick_y <= -kStickPress) {
+        held = static_cast<std::uint16_t>(held | kRowsOn);
+    }
+    if (stick_y >= kStickPress) {
+        held = static_cast<std::uint16_t>(held | kUp);
+    }
+    if (stick_y <= -kStickPress) {
+        held = static_cast<std::uint16_t>(held | kDown);
+    }
+    if (stick_x <= -kStickPress) {
+        held = static_cast<std::uint16_t>(held | kLeft);
+    }
+    if (stick_x >= kStickPress) {
+        held = static_cast<std::uint16_t>(held | kRight);
+    }
+    return held;
+}
+
+// When the overlay opens from a game-side OPEN (not View+Menu), swallow held buttons so Menu
+// does not immediately toggle the overlay closed on the same press.
+inline void native_settings_pad_hide_held(NativeSettingsPadState& state, std::uint16_t buttons, float stick_x = 0.0f,
+                                          float stick_y = 0.0f, float right_stick_y = 0.0f) noexcept {
+    state.hidden = buttons;
+    if ((buttons & settings_pad::kStart) != 0u) {
+        state.menu_acted = true;
+    }
+    state.repeat = 0u;
+    state.previous = native_settings_pad_held_mask(buttons, stick_x, stick_y, right_stick_y);
+}
+
 struct NativeSettingsPadStep {
     std::array<std::uint8_t, 6> keys{};  // every key one poll can emit: L, R, A, Y, X and a direction
     std::size_t key_count{};
@@ -140,14 +178,7 @@ inline void neutralize_native_settings_overlay_motion(NativeSettingsOverlayMotio
             step.keys[step.key_count++] = key;
         }
     };
-    // The rows' two directions are the stick's alone: a left stick's press has kRowsOn's bit in XInput's word.
-    std::uint16_t held = static_cast<std::uint16_t>(buttons & ~(kRowsBack | kRowsOn));
-    if (right_stick_y >= kStickPress) held |= kRowsBack;
-    if (right_stick_y <= -kStickPress) held |= kRowsOn;
-    if (stick_y >= kStickPress) held |= kUp;
-    if (stick_y <= -kStickPress) held |= kDown;
-    if (stick_x <= -kStickPress) held |= kLeft;
-    if (stick_x >= kStickPress) held |= kRight;
+    const std::uint16_t held = native_settings_pad_held_mask(buttons, stick_x, stick_y, right_stick_y);
     const auto pressed = static_cast<std::uint16_t>(held & ~state.previous);
     state.previous = held;
     if ((held & kStart) == 0u) state.menu_acted = false;
