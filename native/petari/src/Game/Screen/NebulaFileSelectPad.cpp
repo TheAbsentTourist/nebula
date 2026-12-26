@@ -122,17 +122,21 @@ void handlePadShortcuts(FileSelector* pSelector, bool isChoosing) {
     if (pSelector->mIsAskingQuit || pSelector->mSettingsFrames >= 0) {
         return;
     }
-    if (!cornerButtonReady(pSelector->mCornerBackButton) || !cornerButtonReady(pSelector->mSettingsButton)) {
+    if (MR::isPressedFire(PLAYER_1) || MR::testSystemTriggerB()) {
+        if (cornerButtonReady(pSelector->mCornerBackButton)) {
+            pSelector->mCornerBackButton->padDecide();
+            MR::startSystemSE("SE_SY_BUTTON_DECIDE");
+        }
         return;
     }
     if (!controllerPrefersPadNavigation()) {
         return;
     }
+    if (!cornerButtonReady(pSelector->mSettingsButton)) {
+        return;
+    }
     if (MR::isPressedPause(PLAYER_1)) {
         pSelector->mSettingsButton->padDecide();
-        MR::startSystemSE("SE_SY_BUTTON_DECIDE");
-    } else if (MR::isPressedFire(PLAYER_1) || MR::testSystemTriggerB()) {
-        pSelector->mCornerBackButton->padDecide();
         MR::startSystemSE("SE_SY_BUTTON_DECIDE");
     }
 }

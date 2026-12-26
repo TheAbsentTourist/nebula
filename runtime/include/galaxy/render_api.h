@@ -439,6 +439,8 @@ struct NativeSettingsView {
 // host extension holds, galaxy::extensions::holds_menus).
 enum class NativeSettingsInput : unsigned { Open = 1, Close, SelectPage, SelectRow, Change, Apply, Revert, Press, MoveMod, SetValue, CloseUnseen };
 void native_settings_input(NativeSettingsInput input, int arg);
+// Hides currently held controller buttons from the settings overlay step (Options-from-file-select fix).
+void native_settings_pad_hide_held_buttons(std::uint16_t buttons) noexcept;
 // Close the overlay when nothing still needs Escape routed through recorder abort logic (preview recording ended, etc.).
 void request_native_settings_close();
 void native_settings_reopen_held();

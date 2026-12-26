@@ -1095,7 +1095,7 @@ void FileSelector::exeTitle() {
 void FileSelector::exeReturnToMainMenu() {
     if (MR::isFirstStep(this)) {
         MR::deactivateDefaultGameLayout();
-        MR::startStarPointerModeFileSelect(this);
+        MR::startStarPointerModeTitle(this);
         MR::resetCameraMan();
         MR::startStageBGM("MBGM_FILE_SELECT", false);
     }
@@ -1104,8 +1104,8 @@ void FileSelector::exeReturnToMainMenu() {
         return;
     }
 
-    finishMainMenuViewAfterCamera();
-    mMainMenu->appear();
+    prepareMainMenuView();
+    mMainMenu->appear(true);
     mSkipMainMenuPrepareStep = true;
     setNerve(GET_NERVE(FileSelector, FileSelectorNrvMainMenu));
 }
@@ -1117,7 +1117,7 @@ void FileSelector::exeMainMenu() {
         } else {
             prepareMainMenuView();
             MR::deactivateDefaultGameLayout();
-            MR::startStarPointerModeFileSelect(this);
+            MR::startStarPointerModeTitle(this);
             MR::resetCameraMan();
             MR::startStageBGM("MBGM_FILE_SELECT", false);
             mMainMenu->appear();
