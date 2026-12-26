@@ -24,6 +24,7 @@
 #include "Game/System/NebulaFrameClock.hpp"
 #include "Game/Util/StarPointerUtil.hpp"
 #include "Game/System/LumaCore.hpp"
+#include <galaxy/file_select_number_layout.h>
 
 namespace {
     // The icon's size ease lasts half a second.
@@ -56,7 +57,6 @@ namespace {
                                         "FileSelectDataPeach"};
     const s32 sFellowNum = ARRAY_SIZE(sFellowModel);
 
-    const Vec sDataInfoOffset = {0.0f, 2150.0f, 0.0f};
 };  // namespace
 
 namespace FileSelectItemSub {
@@ -380,11 +380,14 @@ void FileSelectItem::control() {
 
     mBlinkCtrl->updateNerve();
 
-    Vec3f newPos;
-    Vec3f screenPos;
-    newPos.add(mPosition, ::sDataInfoOffset);
-    MR::calcScreenPosition(&screenPos, newPos);
-    mNumber->setTrans(screenPos);
+    const f32 iconScale = mScaleCtrl->getScale();
+    const f32 iconTopLift = galaxy::file_select_number_layout::icon_top_lift_world(iconScale);
+    Vec3f iconTop(trans + yDir * iconTopLift);
+    Vec2f screenPos(0.0f, 0.0f);
+    if (MR::calcScreenPosition(&screenPos, iconTop)) {
+        screenPos.y -= galaxy::file_select_number_layout::badge_screen_offset_above_icon_top_px();
+        mNumber->setTrans(screenPos);
+    }
 }
 
 void FileSelectItem::createNew() {
