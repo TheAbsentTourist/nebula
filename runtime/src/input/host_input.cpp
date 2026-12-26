@@ -72,6 +72,10 @@
 #include <utility>
 #include <vector>
 
+namespace galaxy::input {
+NativeSettingsPadState g_native_settings_pad_state{};
+}
+
 namespace galaxy::host {
 using namespace controls;
 
@@ -505,10 +509,6 @@ void install_native_settings_pad_hooks(
     NativeSettingsKeySink sink) noexcept {
     g_native_settings_visible.store(visible, std::memory_order_release);
     g_native_settings_key_sink.store(sink, std::memory_order_release);
-}
-
-namespace galaxy::input {
-NativeSettingsPadState g_native_settings_pad_state{};
 }
 
 namespace {

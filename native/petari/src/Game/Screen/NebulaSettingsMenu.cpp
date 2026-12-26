@@ -6499,7 +6499,7 @@ void NebulaSettingsScreen::placeInspector(const NebulaSettingsView& rView) {
     f32 titleH = 0.0f;
     setText(mInspectorTitle, mInspectorTitleText.c_str());
     measure(mInspectorTitle, textW, &titleW, &titleH);
-    mInspectorTitle->mScale = Vec2f(squeezeOf(titleW, textW), 1.0f);
+    mInspectorTitle->mScale = Vec2f(scaleOf(titleW, textW), 1.0f);
     const f32 top = mListTop - inset - titleH * 0.5f;
     mInspectorTitle->mTranslate = Vec3f(mInspectorLeft + inset, textCentre(top, cInspectorTitleSize), 0.0f);
     f32 bodyW = 0.0f;
