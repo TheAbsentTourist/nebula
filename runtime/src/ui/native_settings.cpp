@@ -2546,6 +2546,11 @@ bool handle_native_settings_key(std::uintptr_t key, bool was_down, bool from_pad
             return true;
         }
     }
+    if (s_native_settings_visible.load(std::memory_order_relaxed) && !was_down && (key == VK_ESCAPE || key == VK_BACK) &&
+        cutscene_upscale::async_job_running()) {
+        cutscene_upscale::request_cancel_async_job();
+        return true;
+    }
     // A window's keys. F1 answers no question (ui/settings_lock.h): only a mod's ABOUT, which shows something, goes back
     // with it; the questions take it and do nothing; the calibration and the benchmark's window leave it to the lock
     // below.
@@ -6774,8 +6779,6 @@ public:
             });
             break;
         case ui::GeneralPageAction::RunCutsceneLocalUpscale: {
-            static std::atomic<bool> cancel{false};
-            cancel.store(false, std::memory_order_release);
             cutscene_upscale::JobCallbacks callbacks{};
             callbacks.progress = [](cutscene_upscale::JobProgress progress) {
                 show_controls_message((progress.movie + " " + std::to_string(progress.done_frames) + "/" +
@@ -6788,7 +6791,8 @@ public:
                 apply_live_mods();
                 show_controls_message("LOCAL CUTSCENE UPSCALE FINISHED");
             };
-            cutscene_upscale::run_local_job_async(callbacks, cancel);
+            callbacks.cancelled = [] { show_controls_message("LOCAL CUTSCENE UPSCALE CANCELLED"); };
+            cutscene_upscale::run_local_job_async(callbacks);
             break;
         }
         case ui::GeneralPageAction::ClearCutsceneCache:
@@ -8132,8 +8136,12 @@ bool first_boot_popup_key(std::uintptr_t key, bool was_down, const bool accept) 
         key == VK_ESCAPE || key == VK_BACK || (accept && s_status_popup_choice.highlight && highlighted == 1u);
     if (choose_primary) {
         ui::first_boot_menu::apply_popup_choice(highlighted);
-    } else if (choose_secondary && kChoices > 1u) {
-        ui::first_boot_menu::apply_popup_choice(1u);
+    } else if (choose_secondary) {
+        if (kChoices > 1u) {
+            ui::first_boot_menu::apply_popup_choice(1u);
+        } else {
+            ui::first_boot_menu::apply_popup_choice(highlighted);
+        }
     }
     return true;
 }

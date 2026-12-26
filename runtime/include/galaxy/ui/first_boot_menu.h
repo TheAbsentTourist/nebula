@@ -44,6 +44,7 @@ void apply_game_choice(bool apply_button) noexcept;
 
 void notify_local_progress(std::string line);
 void notify_local_done() noexcept;
+void notify_local_cancelled() noexcept;
 
 [[nodiscard]] std::uint32_t busy_progress_10000() noexcept;
 void set_busy_progress(std::uint32_t progress_10000) noexcept;

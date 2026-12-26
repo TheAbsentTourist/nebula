@@ -85,7 +85,21 @@ galaxy_test(galaxy_nebula_first_boot_tests SOURCES ${rt}/nebula_first_boot_tests
     ${rt}/texture_categories.cpp ${rt}/dolphin_pack.cpp ${rt}/asset_store.cpp
     LIBS galaxy_atomic_file galaxy_runtime_settings nebula_archive)
 galaxy_test(galaxy_first_boot_settings_locked_tests SOURCES ${rt}/ui/first_boot_settings_locked_tests.cpp LIBS galaxy_render)
-galaxy_test(galaxy_nebula_cutscene_upscale_tests SOURCES ${rt}/nebula_cutscene_upscale_tests.cpp)
+if(NOT TARGET galaxy_picture_codecs)
+    include("${galaxy_root}/third_party/libwebp.cmake")
+    add_library(galaxy_picture_codecs STATIC ${render_src}/texture_pack_codecs.cpp ${render_src}/texture_pack_dds.cpp)
+    target_link_libraries(galaxy_picture_codecs PUBLIC galaxy_runtime_abi PRIVATE nebula_webpdec)
+    galaxy_runtime_lib_options(galaxy_picture_codecs)
+    galaxy_runtime_lib_options(nebula_webpdec)
+endif()
+galaxy_test(galaxy_nebula_cutscene_upscale_tests
+    SOURCES ${rt}/nebula_cutscene_upscale_tests.cpp ${rt}/nebula_cutscene_upscale.cpp ${rt}/nebula_cutscene_upscale_settings.cpp
+            ${rt}/crash_report.cpp ${rt}/movie_video.cpp ${render_src}/movie_playback.cpp ${render_src}/movie_upscale.cpp
+    LIBS galaxy_asset_store galaxy_picture_codecs galaxy_runtime_settings nebula_archive galaxy_atomic_file)
+target_include_directories(galaxy_nebula_cutscene_upscale_tests PRIVATE "${galaxy_root}/crates/nebula-import/include")
+if(WIN32)
+    target_link_libraries(galaxy_nebula_cutscene_upscale_tests PRIVATE mfplat mfreadwrite mfuuid d3d11)
+endif()
 # The host's reading of the game's message text (native/host/message_text.h, header only): a tag skipped by its length,
 # never past the text's end (P-275).
 galaxy_test(galaxy_message_text_tests SOURCES "${galaxy_root}/native/host/message_text_tests.cpp")
