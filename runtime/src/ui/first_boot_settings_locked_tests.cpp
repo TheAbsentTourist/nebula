@@ -18,6 +18,10 @@ bool expect(const bool ok, const char* what) {
     return ok;
 }
 
+bool g_cancel_upscale_called = false;
+
+void test_cancel_upscale_hook() noexcept { g_cancel_upscale_called = true; }
+
 }  // namespace
 
 int main() {
@@ -77,18 +81,18 @@ int main() {
                  "cutscene upscale encodes live progress in status_number");
     ok &= expect(view.progress == 4000, "cutscene upscale publishes progress into native_settings_view");
 
-    bool cancel_called = false;
-    galaxy::ui::first_boot_menu::set_cancel_upscale([]() noexcept { cancel_called = true; });
+    g_cancel_upscale_called = false;
+    galaxy::ui::first_boot_menu::set_cancel_upscale(test_cancel_upscale_hook);
     galaxy::ui::first_boot_menu::set_local_upscale([] {});
     galaxy::ui::first_boot_menu::set_stage(Stage::Cutscenes);
     galaxy::ui::first_boot_menu::apply_popup_choice(0u);
     ok &= expect(galaxy::ui::first_boot_menu::popup_choice_count() == 1u, "upscaling busy shows cancel");
-    cancel_called = false;
+    g_cancel_upscale_called = false;
     galaxy::ui::first_boot_menu::apply_game_choice(true);
-    ok &= expect(cancel_called, "Apply on single-choice cancel triggers cancel");
-    cancel_called = false;
+    ok &= expect(g_cancel_upscale_called, "Apply on single-choice cancel triggers cancel");
+    g_cancel_upscale_called = false;
     galaxy::ui::first_boot_menu::apply_game_choice(false);
-    ok &= expect(cancel_called, "Close on single-choice cancel triggers cancel");
+    ok &= expect(g_cancel_upscale_called, "Close on single-choice cancel triggers cancel");
     galaxy::ui::first_boot_menu::notify_local_cancelled();
     galaxy::ui::first_boot_menu::set_cancel_upscale(nullptr);
     galaxy::ui::first_boot_menu::set_local_upscale(nullptr);

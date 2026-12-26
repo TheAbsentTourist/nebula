@@ -4,6 +4,7 @@
 #include "galaxy/luma_system_platform.h"
 #include "galaxy/mod_import.h"
 #include "galaxy/mods.h"
+#include "galaxy/platform_paths.h"
 #include "galaxy/nebula_cutscene_upscale.h"
 #include "galaxy/render/host_window.h"
 #include "galaxy/virtual_keys.h"
