@@ -9635,6 +9635,7 @@ void native_settings_input(NativeSettingsInput input, int arg) {
     const bool visible = s_native_settings_visible.load(std::memory_order_relaxed);
     switch (input) {
     case NativeSettingsInput::Open:
+        galaxy::render::native_settings_pad_hide_held_buttons(galaxy::host::menu_pad_buttons_snapshot());
         set_native_settings_visible(true);
         return;
     case NativeSettingsInput::Close:

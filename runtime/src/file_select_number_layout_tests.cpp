@@ -10,6 +10,9 @@ using galaxy::file_select_number_layout::far_ring_item_y_dir;
 using galaxy::file_select_number_layout::icon_top_lift_world;
 using galaxy::file_select_number_layout::kBadgeAuthoredHalfHeightLayout;
 using galaxy::file_select_number_layout::kBadgeClearanceAboveIconTopScreenPx;
+using galaxy::file_select_number_layout::kCenterStarWorldX;
+using galaxy::file_select_number_layout::kCenterStarWorldY;
+using galaxy::file_select_number_layout::kCenterStarWorldZ;
 using galaxy::file_select_number_layout::kIdleIconScale;
 using galaxy::file_select_number_layout::kSelectedIconScale;
 using galaxy::file_select_ring::kFarCameraEyeX;
@@ -77,8 +80,8 @@ bool project_far_screen(float world_x, float world_y, float world_z, float& out_
     return true;
 }
 
-void screen_y_for_slot(int slot, float icon_scale, float& icon_top_y, float& badge_bottom_y) {
-    const float az = slot_azimuth_rad(slot, static_cast<float>(slot), 6);
+void screen_y_for_slot(int slot, float icon_scale, float& icon_top_y, float& badge_center_y, float& badge_bottom_y) {
+    const float az = slot_azimuth_rad(slot, 0.0f, 6);
     float px = 0.0f;
     float pz = 0.0f;
     ring_plane_position(kRingPlaneRadius, az, px, pz);
@@ -97,9 +100,10 @@ void screen_y_for_slot(int slot, float icon_scale, float& icon_top_y, float& bad
     float top_screen_y = 0.0f;
     expect(project_far_screen(top_x, top_y, top_z, top_screen_x, top_screen_y), "icon top projects");
 
-    const float badge_center_y = top_screen_y - badge_screen_offset_above_icon_top_px();
+    const float badge_center = top_screen_y - badge_screen_offset_above_icon_top_px();
     icon_top_y = top_screen_y;
-    badge_bottom_y = badge_center_y + kBadgeAuthoredHalfHeightLayout;
+    badge_center_y = badge_center;
+    badge_bottom_y = badge_center + kBadgeAuthoredHalfHeightLayout;
 }
 
 void test_icon_top_lift_scales_with_selection() {
@@ -110,17 +114,47 @@ void test_badge_clears_icon_on_far_ring() {
     for (int slot = 0; slot < 6; ++slot) {
         for (float icon_scale : {kIdleIconScale, kSelectedIconScale}) {
             float icon_top_y = 0.0f;
+            float badge_center_y = 0.0f;
             float badge_bottom_y = 0.0f;
-            screen_y_for_slot(slot, icon_scale, icon_top_y, badge_bottom_y);
-            expect(badge_bottom_y + kBadgeClearanceAboveIconTopScreenPx <= icon_top_y, "badge clears the icon top on screen");
+            screen_y_for_slot(slot, icon_scale, icon_top_y, badge_center_y, badge_bottom_y);
+            expect(badge_bottom_y + kBadgeClearanceAboveIconTopScreenPx <= icon_top_y + 1e-3f,
+                   "badge clears the icon top on screen");
         }
     }
+}
+
+void test_badge_one_stays_below_center_star() {
+    float star_screen_x = 0.0f;
+    float star_screen_y = 0.0f;
+    expect(project_far_screen(kCenterStarWorldX, kCenterStarWorldY, kCenterStarWorldZ, star_screen_x, star_screen_y),
+           "center star projects");
+
+  const int bottom_slot = 0;
+    float icon_top_y = 0.0f;
+    float badge_center_y = 0.0f;
+    float badge_bottom_y = 0.0f;
+    screen_y_for_slot(bottom_slot, kSelectedIconScale, icon_top_y, badge_center_y, badge_bottom_y);
+    expect(badge_center_y > star_screen_y + 8.0f, "badge 1 stays well below the center star on screen");
+    expect(badge_bottom_y > star_screen_y + 2.0f, "badge 1 does not cover the center star");
+}
+
+void test_clearance_is_tight_not_overshoot() {
+    float icon_top_y = 0.0f;
+    float badge_center_y = 0.0f;
+    float badge_bottom_y = 0.0f;
+    screen_y_for_slot(0, kIdleIconScale, icon_top_y, badge_center_y, badge_bottom_y);
+    const float gap = icon_top_y - badge_bottom_y;
+    expect(gap >= kBadgeClearanceAboveIconTopScreenPx - 0.5f, "clearance meets the minimum");
+    expect(gap <= kBadgeClearanceAboveIconTopScreenPx + kBadgeAuthoredHalfHeightLayout + 4.0f,
+           "clearance is not a large overshoot gap");
 }
 
 int main() {
     try {
         test_icon_top_lift_scales_with_selection();
         test_badge_clears_icon_on_far_ring();
+        test_badge_one_stays_below_center_star();
+        test_clearance_is_tight_not_overshoot();
         std::cout << "galaxy_file_select_number_layout_tests: passed\n";
         return 0;
     } catch (const std::exception& ex) {

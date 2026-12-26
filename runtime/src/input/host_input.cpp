@@ -76,6 +76,10 @@ namespace galaxy::input {
 NativeSettingsPadState g_native_settings_pad_state{};
 }
 
+namespace {
+std::atomic<std::uint16_t> g_menu_pad_buttons_snapshot{0u};
+}
+
 namespace galaxy::host {
 using namespace controls;
 
@@ -872,6 +876,7 @@ bool route_native_settings_pads(std::span<LivePad> pads, bool capture_finished) 
     // neither overlay nor game.
     const bool waiting = capture_finished || g_binding_capture_armed.load(std::memory_order_acquire) != 0u;
     const galaxy::input::MenuPadWord all = g_menu_pads.word(waiting, menu_pads_of(pads));
+    g_menu_pad_buttons_snapshot.store(all.buttons, std::memory_order_relaxed);
     if (waiting) {
         for (LivePad& pad : pads) {
             pad.sample.buttons = 0u;
@@ -1544,6 +1549,10 @@ bool present_gyro(float& x, float& y) noexcept {
         }
     }
     return any;
+}
+
+std::uint16_t menu_pad_buttons_snapshot() noexcept {
+    return g_menu_pad_buttons_snapshot.load(std::memory_order_relaxed);
 }
 
 }  // namespace galaxy::host

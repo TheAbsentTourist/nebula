@@ -1105,7 +1105,6 @@ void FileSelector::exeReturnToMainMenu() {
     }
 
     prepareMainMenuView();
-    mMainMenu->appear(true);
     mSkipMainMenuPrepareStep = true;
     setNerve(GET_NERVE(FileSelector, FileSelectorNrvMainMenu));
 }
@@ -1120,8 +1119,10 @@ void FileSelector::exeMainMenu() {
             MR::startStarPointerModeTitle(this);
             MR::resetCameraMan();
             MR::startStageBGM("MBGM_FILE_SELECT", false);
-            mMainMenu->appear();
         }
+        mMainMenu->appear(true);
+    } else if (mMainMenu != nullptr && mMainMenu->isActive() && MR::isStep(this, 1)) {
+        mMainMenu->syncLayout();
     }
 
     if (updateMainMenuQuit() || updateMainMenuSettings()) {
@@ -1253,10 +1254,10 @@ void FileSelector::exeFileSelect() {
         appearAllIndex();
         MR::activeStarPointerGuidance();
     } else {
+        NebulaFileSelectPad::handlePadShortcuts(this, true);
         if (updateBackToMainMenu() || updateSettings()) {
             return;
         }
-        NebulaFileSelectPad::handlePadShortcuts(this, true);
         offerFilesToMenuFocus();
         updateFileInfo();
     }

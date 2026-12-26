@@ -327,6 +327,13 @@ void NebulaMainMenu::refreshPlayLabel() {
     layoutAll();
 }
 
+void NebulaMainMenu::syncLayout() {
+    if (!mActive) {
+        return;
+    }
+    layoutAll();
+}
+
 void NebulaMainMenu::measureLogoArt() {
     if (mLogo == nullptr) {
         return;
@@ -376,6 +383,12 @@ void NebulaMainMenu::recomputeVerticalLayout() {
 }
 
 void NebulaMainMenu::layoutMenuButtons() {
+    if (LayoutManager* pManager = mPlay->getLayoutManager()) {
+        if (pManager->mLayout != nullptr && pManager->mLayout->mpRootPane != nullptr) {
+            pManager->mLayout->mpRootPane->mTranslate.set(0.0f, 0.0f, 0.0f);
+            pManager->mLayout->mpRootPane->mScale.set(1.0f, 1.0f);
+        }
+    }
     const f32 scale = mPlay->stackScale();
     const f32 stackPad = 20.0f * scale;
     f32 uniformMiddle = mPlay->labelMiddleWidth(scale);
