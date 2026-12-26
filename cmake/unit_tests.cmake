@@ -87,7 +87,7 @@ galaxy_test(galaxy_nebula_first_boot_tests SOURCES ${rt}/nebula_first_boot_tests
 galaxy_test(galaxy_first_boot_settings_locked_tests SOURCES ${rt}/ui/first_boot_settings_locked_tests.cpp LIBS galaxy_render)
 if(NOT TARGET galaxy_picture_codecs)
     include("${galaxy_root}/third_party/libwebp.cmake")
-    add_library(galaxy_picture_codecs STATIC ${render_src}/texture_pack_codecs.cpp)
+    add_library(galaxy_picture_codecs STATIC ${render_src}/texture_pack_codecs.cpp ${render_src}/texture_pack_dds.cpp)
     target_link_libraries(galaxy_picture_codecs PUBLIC galaxy_runtime_abi PRIVATE nebula_webpdec)
     galaxy_runtime_lib_options(galaxy_picture_codecs)
     galaxy_runtime_lib_options(nebula_webpdec)
