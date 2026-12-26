@@ -130,6 +130,24 @@ void test_vertical_layout_common() {
     expect(layout43.copyright_bottom_y < layout16.copyright_bottom_y, "4:3 copyright sits nearer the taller bottom edge");
 }
 
+void test_vertical_layout_without_logo_does_not_push_stack_past_copyright() {
+    constexpr float kNominalPillHeight = 42.0f;
+    constexpr float kScreenHalf = galaxy::main_menu::kAuthoredScreenLines * 0.5f;
+    const float stack_gap = galaxy::main_menu::stack_gap_for_pill(kNominalPillHeight);
+
+    galaxy::main_menu::VerticalLayoutInput input{};
+    input.screen_half_height = kScreenHalf;
+    input.pill_height = kNominalPillHeight;
+    input.stack_gap = stack_gap;
+    input.logo_art_height = 0.0f;
+    input.copyright_height = 18.0f;
+
+    const galaxy::main_menu::VerticalLayout layout = galaxy::main_menu::compute_vertical_layout(input);
+    const float quit_bottom = layout.quit_center_y - kNominalPillHeight * 0.5f;
+    expect(quit_bottom >= layout.copyright_top_y + galaxy::main_menu::kQuitGapAboveCopyright - 1e-3f,
+           "zero measured logo height still respects the copyright band");
+}
+
 void test_vertical_layout_logo_lowers_stack() {
     constexpr float kNominalPillHeight = 42.0f;
     constexpr float kScreenHalf = galaxy::main_menu::kAuthoredScreenLines * 0.5f;
@@ -281,6 +299,7 @@ int main() {
         test_title_input_mode_switching();
         test_menu_navigation();
         test_vertical_layout_common();
+        test_vertical_layout_without_logo_does_not_push_stack_past_copyright();
         test_vertical_layout_logo_lowers_stack();
         test_logo_and_copyright_pane_math();
         test_inflated_logo_span_shrinks_scale();

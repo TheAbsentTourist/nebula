@@ -11,14 +11,20 @@ inline constexpr float kIconDrawScale = 30.0f;
 // Planet / icon anchor lift along the item +Y axis (30 * 30 in game code).
 inline constexpr float kIconBaseLift = kIconDrawScale * kIconDrawScale;
 
-// Half-height of the tallest file-select icon mesh in model units at draw scale 1 (planet and fellow heads).
-inline constexpr float kIconHalfHeightModel = 35.0f;
+// Visible radius of a file-select planet / fellow head in model units (before FileSelectItem's kIconDrawScale).
+// Tuned against the authored layout: 2150 world-Y anchor sat on the mesh; 35 model units overshot along camera-facing +Y.
+inline constexpr float kIconHalfHeightModel = 12.0f;
 
 inline constexpr float kIdleIconScale = 1.0f;
 inline constexpr float kSelectedIconScale = 1.2f;
 
-// Clearance from the icon's projected top to the badge layout anchor, in game screen Y units (positive = move up).
-inline constexpr float kBadgeClearanceAboveIconTopScreenPx = 18.0f;
+// Clearance from the projected icon top to the badge centre, in screen Y units (subtract from screen Y = move up).
+inline constexpr float kBadgeClearanceAboveIconTopScreenPx = 6.0f;
+
+// Ring centre star (NebulaFileSelectCenterStar); badge 1 must sit below it on screen when the bottom slot is focused.
+inline constexpr float kCenterStarWorldX = 0.0f;
+inline constexpr float kCenterStarWorldY = 0.0f;
+inline constexpr float kCenterStarWorldZ = 0.0f;
 // Authored badge disc radius in layout units at scale 1, times NebulaFileSelectNumberScale.
 inline constexpr float kBadgeAuthoredHalfHeightLayout = 0.65f * 42.0f;
 inline float icon_top_lift_world(float icon_scale) noexcept {

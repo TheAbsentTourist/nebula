@@ -47,6 +47,8 @@ public:
     Action takeAction();
 
     void refreshPlayLabel();
+    // Re-measure logo art and recompute pill/logo placement (after title camera is stable).
+    void syncLayout();
     galaxy::main_menu::MenuButton focusedButton() const { return mFocused; }
 
 private:

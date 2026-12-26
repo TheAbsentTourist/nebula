@@ -135,7 +135,7 @@ void handlePadShortcuts(FileSelector* pSelector, bool isChoosing) {
     if (!cornerButtonReady(pSelector->mSettingsButton)) {
         return;
     }
-    if (MR::isPressedPause(PLAYER_1)) {
+    if (MR::isPressedPause(PLAYER_1) || MR::isPressedMap(PLAYER_1)) {
         pSelector->mSettingsButton->padDecide();
         MR::startSystemSE("SE_SY_BUTTON_DECIDE");
     }
